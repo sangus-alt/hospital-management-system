@@ -1,0 +1,127 @@
+version: '3.8'
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      - db
+      - vault
+      - opa
+    environment:
+      - SPRING_PROFILE=local
+      - DB_URL=jdbc:postgresql://db:5432/hospitaldb
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=password
+      - VAULT_URI=http://vault:8200
+      - VAULT_TOKEN=root
+      - OPA_URL=http://opa:8181/v1/data/authz
+    networks:
+      - hospital-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    environment:
+      - VITE_PATIENT_MODULE_URL=http://patient-module:3001/assets/remoteEntry.js
+      - VITE_CONSULTATION_MODULE_URL=http://consultation-module:3002/assets/remoteEntry.js
+      - VITE_ASSURANCE_MODULE_URL=http://assurance-module:3003/assets/remoteEntry.js
+      - VITE_FACTURATION_MODULE_URL=http://facturation-module:3004/assets/remoteEntry.js
+      - VITE_LIMS_MODULE_URL=http://lims-module:3005/assets/remoteEntry.js
+      - VITE_RIS_MODULE_URL=http://ris-module:3006/assets/remoteEntry.js
+      - VITE_QUEUE_MODULE_URL=http://queue-module:3007/assets/remoteEntry.js
+      - VITE_CASH_MODULE_URL=http://cash-module:3008/assets/remoteEntry.js
+      - VITE_BACKEND_URL=http://backend:8080
+    networks:
+      - hospital-net
+
+  lims-module:
+    build:
+      context: ./frontend/lims-module
+      dockerfile: Dockerfile
+    ports:
+      - "3005:3005"
+    depends_on:
+      - backend
+    environment:
+      - VITE_BACKEND_URL=http://backend:8080
+    networks:
+      - hospital-net
+
+  ris-module:
+    build:
+      context: ./frontend/ris-module
+      dockerfile: Dockerfile
+    ports:
+      - "3006:3006"
+    depends_on:
+      - backend
+    environment:
+      - VITE_BACKEND_URL=http://backend:8080
+    networks:
+      - hospital-net
+
+  queue-module:
+    build:
+      context: ./frontend/queue-module
+      dockerfile: Dockerfile
+    ports:
+      - "3007:3007"
+    depends_on:
+      - backend
+    environment:
+      - VITE_BACKEND_URL=http://backend:8080
+    networks:
+      - hospital-net
+
+  cash-module:
+    build:
+      context: ./frontend/cash-module
+      dockerfile: Dockerfile
+    ports:
+      - "3008:3008"
+    depends_on:
+      - backend
+    environment:
+      - VITE_BACKEND_URL=http://backend:8080
+    networks:
+      - hospital-net
+
+  db:
+    image: postgres:13
+    environment:
+      - POSTGRES_DB=hospitaldb
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+    volumes:
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - hospital-net
+
+  vault:
+    image: vault:1.9
+    environment:
+      - VAULT_DEV_ROOT_TOKEN_ID=root
+    cap_add:
+      - IPC_LOCK
+    networks:
+      - hospital-net
+
+  opa:
+    image: openpolicyagent/opa:latest
+    command: run --server --addr :8181 --set "decision_logs.console=true"
+    volumes:
+      - ./kubernetes/opa-policy.rego:/policy.rego
+    networks:
+      - hospital-net
+
+networks:
+  hospital-net:
+    driver: bridge
